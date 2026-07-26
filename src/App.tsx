@@ -122,7 +122,7 @@ export default function App() {
                 ) : (
                   <div className="rounded-lg border border-zinc-800 bg-[#13171D] overflow-hidden shadow-xl">
                     <SyntaxHighlighter
-                      language="hcl"
+                      language={activeFile.language || 'text'}
                       style={vscDarkPlus}
                       customStyle={{ margin: 0, padding: '1.5rem', background: 'transparent', fontSize: '14px', lineHeight: '1.5' }}
                       showLineNumbers={true}
