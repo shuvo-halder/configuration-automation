@@ -586,6 +586,105 @@ docker_users:
     ]
   },
   {
+    id: 'deploy.sh',
+    name: 'deploy.sh',
+    type: 'file',
+    language: 'bash',
+    content: `#!/usr/bin/env bash
+
+set -e
+
+# --- Configuration & Colors ---
+RED='\\033[0;31m'
+GREEN='\\033[0;32m'
+YELLOW='\\033[0;33m'
+BLUE='\\033[0;34m'
+NC='\\033[0m' # No Color
+
+echo_step() {
+  echo -e "\\n\${BLUE}==> \${1}\${NC}"
+}
+
+echo_success() {
+  echo -e "\${GREEN}✔ \${1}\${NC}"
+}
+
+echo_error() {
+  echo -e "\${RED}✖ \${1}\${NC}"
+}
+
+# --- Pre-flight Checks ---
+echo_step "Running Pre-flight Checks"
+
+for cmd in terraform ansible-playbook nc ssh; do
+  if ! command -v $cmd &> /dev/null; then
+    echo_error "\${cmd} could not be found. Please install it to continue."
+    exit 1
+  fi
+done
+echo_success "All required tools are installed."
+
+# --- Terraform Provisioning ---
+echo_step "Initializing Terraform..."
+cd terraform
+terraform init
+
+echo_step "Planning Terraform Infrastructure..."
+terraform plan -out=tfplan
+
+echo_step "Applying Terraform Infrastructure..."
+terraform apply -auto-approve tfplan
+echo_success "Infrastructure provisioned successfully."
+
+# --- Extract Outputs ---
+echo_step "Extracting outputs..."
+SERVER_IP=$(terraform output -raw instance_public_ip)
+
+if [ -z "$SERVER_IP" ]; then
+    echo_error "Failed to extract server IP address from Terraform output."
+    exit 1
+fi
+echo_success "Server IP address is: \${SERVER_IP}"
+
+# Go back to root dir for Ansible
+cd ..
+
+# --- Wait for SSH ---
+echo_step "Waiting for SSH to become available on \${SERVER_IP}..."
+MAX_RETRIES=30
+RETRY_COUNT=0
+WAIT_TIME=5
+
+until nc -z -v -w5 $SERVER_IP 22 &>/dev/null; do
+  if [ $RETRY_COUNT -eq $MAX_RETRIES ]; then
+    echo_error "Timed out waiting for SSH to become available."
+    exit 1
+  fi
+  echo -e "\${YELLOW}Waiting for SSH... (\${RETRY_COUNT}/\${MAX_RETRIES})\${NC}"
+  sleep $WAIT_TIME
+  ((RETRY_COUNT++))
+done
+echo_success "SSH is available."
+
+# Extra wait to ensure SSH daemon is fully ready
+echo_step "Waiting a few more seconds for the OS to fully boot..."
+sleep 15
+
+# --- Ansible Configuration ---
+echo_step "Running Ansible Playbook to configure the server..."
+cd ansible
+
+# Disable host key checking temporarily for the first connection
+export ANSIBLE_HOST_KEY_CHECKING=False
+
+ansible-playbook -i inventory.ini site.yml
+
+echo_success "Server configuration complete!"
+echo_step "Deployment Finished Successfully!"
+echo -e "You can now SSH into your instance using: ssh ubuntu@\${SERVER_IP}"
+`
+  },
+  {
     id: 'README.md',
     name: 'README.md',
     type: 'file',
@@ -609,6 +708,14 @@ Once the infrastructure is up, Ansible takes over to configure the server secure
 2. **Security Hardening**: Disables password/root SSH logins, configures UFW (allow SSH, HTTP, HTTPS), and installs Fail2ban.
 3. **User Management**: Provisions a non-root sudo user with passwordless SSH access.
 4. **App Stack**: Installs Docker, Docker Compose, and Nginx as a reverse proxy.
+
+## Deployment Automation
+
+The entire pipeline can be provisioned using the provided \`deploy.sh\` bash script.
+- Validates requirements (terraform, ansible, nc)
+- Initializes and applies Terraform
+- Extracts instance IP and waits for SSH to become available
+- Runs the Ansible playbook to configure the environment automatically
 
 ## Best Practices Implemented
 
