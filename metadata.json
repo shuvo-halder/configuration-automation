@@ -1,6 +1,6 @@
 {
-  "name": "",
-  "description": "",
+  "name": "IaC Portfolio Viewer",
+  "description": "An interactive CV portfolio showcasing Terraform and Ansible infrastructure as code.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }
